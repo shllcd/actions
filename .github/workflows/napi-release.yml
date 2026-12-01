@@ -176,10 +176,10 @@ jobs:
         with:
           package-dir: ${{ inputs.package-dir }}
           name: ${{ inputs.binding-name }}
-      - uses: shllcd/actions/publish-npm@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+      - uses: shllcd/actions/publish-npm@804d42a46777d789bf88f347cd379837619c053b
         with:
           dirs: ${{ steps.packages.outputs.dir }}/*
-      - uses: shllcd/actions/publish-npm@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+      - uses: shllcd/actions/publish-npm@804d42a46777d789bf88f347cd379837619c053b
         with:
           path: ${{ inputs.package-dir }}
 

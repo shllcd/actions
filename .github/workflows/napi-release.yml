@@ -127,7 +127,7 @@ jobs:
           targets: ${{ matrix.target }}
           zig: ${{ matrix.zig }}
           zig-version: ${{ matrix.zig && inputs.zig-version || '' }}
-      - uses: shllcd/actions/cargo-build@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+      - uses: shllcd/actions/cargo-build@804d42a46777d789bf88f347cd379837619c053b
         with:
           kind: napi
           target: ${{ matrix.target }}

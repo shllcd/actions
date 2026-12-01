@@ -202,7 +202,7 @@ jobs:
           manifest-dir: ${{ inputs.package-dir }}
           version-files: ${{ inputs.version-files }}
           date: ${{ needs.prepare.outputs.date }}
-      - uses: shllcd/actions/publish-release@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+      - uses: shllcd/actions/publish-release@804d42a46777d789bf88f347cd379837619c053b
         with:
           tag: ${{ steps.version.outputs.tag }}
           notes: ${{ steps.version.outputs.notes }}

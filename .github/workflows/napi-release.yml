@@ -91,7 +91,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: version
-        uses: shllcd/actions/prepare-release@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+        uses: shllcd/actions/prepare-release@804d42a46777d789bf88f347cd379837619c053b
         with:
           source: changelog
           require-default-branch: true
@@ -160,7 +160,7 @@ jobs:
         with:
           pattern: bindings-*
           path: artifacts
-      - uses: shllcd/actions/prepare-release@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+      - uses: shllcd/actions/prepare-release@804d42a46777d789bf88f347cd379837619c053b
         with:
           source: changelog
           write-manifest: true
@@ -194,7 +194,7 @@ jobs:
       # The only checkout that keeps the token: publish-release pushes the bump and the tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: version
-        uses: shllcd/actions/prepare-release@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+        uses: shllcd/actions/prepare-release@804d42a46777d789bf88f347cd379837619c053b
         with:
           source: changelog
           write-manifest: true

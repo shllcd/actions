@@ -27,10 +27,13 @@ jobs:
           bash <(curl -sSf https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
           ./actionlint -color .github/workflows/*.yml examples/*.yml
 
-      # A stale pin would ship old action code under a new tag.
+      # A stale pin would ship old action code under a new tag, and a pin newer
+      # than the action code is churn: every ref holds the same SHA, the last
+      # commit that changed the actions.
       - name: Check reusable workflow pins
         run: |
           set -euo pipefail
+          want=$(git log -1 --format=%H -- '*/action.yml' '*/action.yaml' lib changelog changesets)
           ok=true
           for workflow in .github/workflows/napi-release.yml; do
             if grep -nE 'uses: [^ ]+@' "$workflow" | grep -vE '@[0-9a-f]{40}'; then
@@ -38,9 +41,8 @@ jobs:
               ok=false
             fi
             grep -oE 'shllcd/actions/[a-z-]+@[0-9a-f]{40}' "$workflow" | sort -u | while IFS=@ read -r ref sha; do
-              dir=${ref#shllcd/actions/}
-              if ! git diff --quiet "$sha" HEAD -- "$dir" lib changelog changesets; then
-                echo "::error file=$workflow::$dir changed since $sha, re-pin it to the commit with the change"
+              if [ "$sha" != "$want" ]; then
+                echo "::error file=$workflow::$ref is pinned to $sha, but the actions last changed in $want"
                 exit 1
               fi
             done || ok=false

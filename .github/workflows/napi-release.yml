@@ -85,7 +85,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: version
-        uses: shllcd/actions/prepare-release@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+        uses: shllcd/actions/prepare-release@0c6b9c0d84b11f9ba1a05c609418ebd519bca1bd
         with:
           source: changelog
           require-default-branch: true
@@ -114,12 +114,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: shllcd/actions/setup-rust@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+      - uses: shllcd/actions/setup-rust@0c6b9c0d84b11f9ba1a05c609418ebd519bca1bd
         with:
           targets: ${{ matrix.target }}
           zig: ${{ matrix.zig }}
           zig-version: ${{ matrix.zig && inputs.zig-version || '' }}
-      - uses: shllcd/actions/cargo-build@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+      - uses: shllcd/actions/cargo-build@0c6b9c0d84b11f9ba1a05c609418ebd519bca1bd
         with:
           kind: napi
           target: ${{ matrix.target }}
@@ -153,7 +153,7 @@ jobs:
         with:
           pattern: bindings-*
           path: artifacts
-      - uses: shllcd/actions/prepare-release@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+      - uses: shllcd/actions/prepare-release@0c6b9c0d84b11f9ba1a05c609418ebd519bca1bd
         with:
           source: changelog
           write-manifest: true
@@ -165,14 +165,14 @@ jobs:
         working-directory: ${{ inputs.package-dir }}
         run: ${{ inputs.build-command }}
       - id: packages
-        uses: shllcd/actions/napi-packages@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+        uses: shllcd/actions/napi-packages@0c6b9c0d84b11f9ba1a05c609418ebd519bca1bd
         with:
           package-dir: ${{ inputs.package-dir }}
           name: ${{ inputs.binding-name }}
-      - uses: shllcd/actions/publish-npm@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+      - uses: shllcd/actions/publish-npm@0c6b9c0d84b11f9ba1a05c609418ebd519bca1bd
         with:
           dirs: ${{ steps.packages.outputs.dir }}/*
-      - uses: shllcd/actions/publish-npm@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+      - uses: shllcd/actions/publish-npm@0c6b9c0d84b11f9ba1a05c609418ebd519bca1bd
         with:
           path: ${{ inputs.package-dir }}
 
@@ -186,7 +186,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: version
-        uses: shllcd/actions/prepare-release@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+        uses: shllcd/actions/prepare-release@0c6b9c0d84b11f9ba1a05c609418ebd519bca1bd
         with:
           source: changelog
           write-manifest: true
@@ -194,7 +194,7 @@ jobs:
           manifest-dir: ${{ inputs.package-dir }}
           version-files: ${{ inputs.version-files }}
           date: ${{ needs.prepare.outputs.date }}
-      - uses: shllcd/actions/publish-release@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
+      - uses: shllcd/actions/publish-release@0c6b9c0d84b11f9ba1a05c609418ebd519bca1bd
         with:
           tag: ${{ steps.version.outputs.tag }}
           notes: ${{ steps.version.outputs.notes }}

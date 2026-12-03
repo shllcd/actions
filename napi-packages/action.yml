@@ -28,6 +28,9 @@ outputs:
   packages:
     description: Newline-separated package names
     value: ${{ steps.packages.outputs.packages }}
+  version:
+    description: Version written into every package
+    value: ${{ steps.packages.outputs.version }}
 
 runs:
   using: composite
@@ -44,4 +47,4 @@ runs:
         set -euo pipefail
         args=(--artifacts "$ARTIFACTS" --package-dir "$PACKAGE_DIR" --name "$NAME" --out "$OUT")
         [ -n "$VERSION" ] && args+=(--version "$VERSION")
-        node "$GITHUB_ACTION_PATH/napi-packages.mjs" "${args[@]}"
+        node "$GITHUB_ACTION_PATH/../lib/napi-packages.mjs" "${args[@]}"

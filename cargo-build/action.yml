@@ -82,7 +82,7 @@ runs:
           *) echo "::error::unknown kind \"$KIND\": bin, cdylib or napi"; exit 1 ;;
         esac
         name="$BIN"
-        if [ "$want" = cdylib ] || [ -z "$name" ]; then
+        if [ "$want" != bin ] || [ -z "$name" ]; then
           name=$(cargo metadata --no-deps --format-version 1 |
             jq -r --arg pkg "$PACKAGE" --arg kind "$want" '
               .packages[]
@@ -130,13 +130,14 @@ runs:
         [ -n "$EXTRA_RUSTFLAGS" ] && flags="$flags $EXTRA_RUSTFLAGS"
         flags="${flags# }"
         [ -n "$flags" ] && export RUSTFLAGS="$flags"
-        # cargo-zigbuild replaces the `build` subcommand, it does not wrap it
+
         cmd=cargo
         args='build'
         if [ "$linker" = zig ]; then
           cmd='cargo zigbuild'
           args=''
-          TARGET="$TARGET$GLIBC"
+
+          case "$TARGET" in *-linux-gnu*) TARGET="$TARGET$GLIBC" ;; esac
         fi
         set -- $args --release --target "$TARGET"
         [ "$LOCKED" = 'true' ] && set -- "$@" --locked
@@ -163,7 +164,7 @@ runs:
         mkdir -p dist
 
         if [ "$KIND" != bin ]; then
-          # Library file names follow the target, not the runner.
+
           lib="${NAME//-/_}"
           case "$TARGET" in
             *windows*) library="$lib.dll" ;;
@@ -199,7 +200,6 @@ runs:
           (cd "$stage" && 7z a -tzip "$GITHUB_WORKSPACE/dist/$NAME-$TARGET.zip" . > /dev/null)
         fi
 
-        # macOS has no sha256sum unless coreutils is installed
         sha=$( { sha256sum "$archive" 2>/dev/null || shasum -a 256 "$archive"; } | cut -d' ' -f1)
         echo "$sha  $(basename "$archive")" > "dist/$NAME-$TARGET.sha256"
         {

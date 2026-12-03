@@ -24,39 +24,36 @@ jobs:
       - name: Lint workflows
         run: |
           set -euo pipefail
-          bash <(curl -sSf https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          bash <(curl -sSf https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.7
           ./actionlint -color .github/workflows/*.yml examples/*.yml
 
-      # A stale pin would ship old action code under a new tag, and a pin newer
-      # than the action code is churn: every ref holds the same SHA, the last
-      # commit that changed the actions.
       - name: Check reusable workflow pins
         run: |
           set -euo pipefail
-          want=$(git log -1 --format=%H -- '*/action.yml' '*/action.yaml' lib changelog changesets)
-          ok=true
-          for workflow in .github/workflows/napi-release.yml; do
-            if grep -nE 'uses: [^ ]+@' "$workflow" | grep -vE '@[0-9a-f]{40}'; then
-              echo "::error file=$workflow::pin every uses: to a commit SHA"
-              ok=false
+          want=$(git log -1 --format=%H -- '*/action.yml' '*/action.yaml' lib)
+          workflow=.github/workflows/napi-release.yml
+          if grep -nE 'uses: [^ ]+@' "$workflow" | grep -vE '@[0-9a-f]{40}'; then
+            echo "::error file=$workflow::pin every uses: to a commit SHA"
+            exit 1
+          fi
+          stale=0
+          refs=$(grep -oE 'shllcd/actions/[^@ ]+@[0-9a-f]{40}' "$workflow" | sort -u)
+          [ -n "$refs" ] || { echo "::error file=$workflow::no shllcd/actions refs found"; exit 1; }
+          while IFS=@ read -r ref sha; do
+            if [ "$sha" != "$want" ]; then
+              echo "::error file=$workflow::$ref is pinned to $sha, but the actions last changed in $want"
+              stale=1
             fi
-            grep -oE 'shllcd/actions/[a-z-]+@[0-9a-f]{40}' "$workflow" | sort -u | while IFS=@ read -r ref sha; do
-              if [ "$sha" != "$want" ]; then
-                echo "::error file=$workflow::$ref is pinned to $sha, but the actions last changed in $want"
-                exit 1
-              fi
-            done || ok=false
-          done
-          $ok
+          done <<< "$refs"
+          exit "$stale"
 
-      # actionlint reads action.yml as a workflow, so the composite action
-      # contract is checked here instead.
       - name: Check action.yml files
         run: |
           ruby -ryaml -e '
             ok = true
-            Dir.glob("*/action.yml").sort.each do |path|
+            Dir.glob("**/action.yml").sort.each do |path|
               doc = YAML.load_file(path)
+              ids = (doc.dig("runs", "steps") || []).map { |step| step["id"] }.compact
               problems = []
               problems << "missing name" if doc["name"].to_s.empty?
               problems << "missing description" if doc["description"].to_s.empty?
@@ -64,6 +61,11 @@ jobs:
               (doc.dig("runs", "steps") || []).each_with_index do |step, i|
                 problems << "step #{i}: run without shell" if step["run"] && !step["shell"]
                 problems << "step #{i}: uses without @ref" if step["uses"] && !step["uses"].include?("@")
+              end
+              (doc["outputs"] || {}).each do |name, output|
+                output["value"].to_s.scan(/steps\.([A-Za-z0-9_-]+)\.outputs/).flatten.each do |id|
+                  problems << "output #{name}: no step with id #{id}" unless ids.include?(id)
+                end
               end
               problems.each { |p| warn "#{path}: #{p}"; ok = false }
               puts "#{path}: #{doc["name"]}"

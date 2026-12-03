@@ -1,10 +1,5 @@
 name: N-API release
 
-# prepare -> build matrix -> publish to npm -> commit, tag and release.
-# The caller grants contents: write and id-token: write, and puts its own
-# checks in front with needs:.
-# shllcd/actions refs point at the last commit that changed the actions: a
-# workflow cannot pin the commit it lives in.
 on:
   workflow_call:
     inputs:
@@ -97,15 +92,13 @@ jobs:
       - id: matrix
         env:
           TARGETS: ${{ inputs.targets }}
-          GLIBC: ${{ inputs.glibc }}
         run: |
           set -euo pipefail
           matrix=$(printf '%s\n' "$TARGETS" | tr -s ', \t' '\n' | jq -Rnc '[inputs | select(. != "") | {
             target: .,
             host: (if test("windows") then "windows-latest" elif test("apple") then "macos-latest" else "ubuntu-latest" end),
-            zig: test("linux"),
-            glibc: (if test("linux-gnu") then $glibc else "" end)
-          }] | {include: .}' --arg glibc "$GLIBC")
+            zig: test("linux")
+          }] | {include: .}')
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   build:
@@ -132,7 +125,7 @@ jobs:
           target: ${{ matrix.target }}
           package: ${{ inputs.crate }}
           napi-name: ${{ inputs.napi-name }}
-          glibc: ${{ matrix.glibc }}
+          glibc: ${{ inputs.glibc }}
 
   publish:
     name: Publish to npm
@@ -141,7 +134,7 @@ jobs:
     environment: ${{ inputs.environment }}
     permissions:
       contents: read
-      id-token: write # npm trusted publishing
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -155,6 +148,7 @@ jobs:
         env:
           PNPM_VERSION: ${{ inputs.pnpm-version }}
         run: npm install -g "pnpm@$PNPM_VERSION"
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: bindings-*
@@ -190,7 +184,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      # The only checkout that keeps the token: publish-release pushes the bump and the tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: version
         uses: shllcd/actions/prepare-release@22c403abeebfd50abaad8abcc8d2ce878b71cc9e
@@ -205,4 +198,5 @@ jobs:
         with:
           tag: ${{ steps.version.outputs.tag }}
           notes: ${{ steps.version.outputs.notes }}
-          files: '' # npm only, binaries ship in the packages
+          paths: ${{ steps.version.outputs.changed-files }}
+          files: ''

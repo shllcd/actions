@@ -66,7 +66,7 @@ outputs:
     description: Previously released version, empty with changesets or an explicit version
     value: ${{ steps.release.outputs.previous }}
   bump:
-    description: Resolved bump (major, minor, patch or changesets)
+    description: Resolved bump (major, minor, patch or changesets), empty with an explicit version
     value: ${{ steps.release.outputs.bump }}
   notes:
     description: Release notes as text, empty without a source
@@ -79,109 +79,41 @@ outputs:
     value: ${{ steps.release.outputs.date }}
   changed-files:
     description: >-
-      Newline-separated files this action changed. publish-release commits
-      only these by default
-    value: ${{ steps.changed.outputs.files }}
+      Newline-separated files this action changed. Pass it to publish-release's
+      paths so the release commit contains only these
+    value: ${{ steps.release.outputs.changed-files }}
 
 runs:
   using: composite
   steps:
-    - name: Check inputs
+    - id: release
       shell: bash
       env:
         SOURCE: ${{ inputs.source }}
+        VERSION: ${{ inputs.version }}
+        BUMP: ${{ inputs.bump }}
+        TAG_PREFIX: ${{ inputs.tag-prefix }}
+        CHANGELOG: ${{ inputs.changelog }}
+        WRITE_CHANGELOG: ${{ inputs.write-changelog }}
+        PACKAGE: ${{ inputs.package }}
+        MANAGER: ${{ inputs.manager }}
+        WRITE_MANIFEST: ${{ inputs.write-manifest }}
+        MANIFEST_DIR: ${{ inputs.manifest-dir }}
+        NOTES_FILE: ${{ inputs.notes-file }}
+        VERSION_FILES: ${{ inputs.version-files }}
+        DATE: ${{ inputs.date }}
         REQUIRE_DEFAULT: ${{ inputs.require-default-branch }}
         REF_NAME: ${{ github.ref_name }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: |
-        case "$SOURCE" in
-          ''|changelog|changesets) ;;
-          *) echo "::error::unknown source \"$SOURCE\": changelog, changesets or empty"; exit 1 ;;
-        esac
-        if [ "$REQUIRE_DEFAULT" = 'true' ] && [ "$REF_NAME" != "$DEFAULT_BRANCH" ]; then
-          echo "::error::releases run from ${DEFAULT_BRANCH:-the default branch} only, not $REF_NAME"
-          exit 1
-        fi
-
-    # Files that were already dirty are not ours to commit.
-    - name: Snapshot the worktree
-      shell: bash
-      run: |
-        if git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
-          git -c core.quotepath=off status --porcelain --untracked-files=all |
-            cut -c4- | sort > "$RUNNER_TEMP/prepare-release-before"
-        fi
-
-    - name: Changelog
-      id: changelog
-      if: inputs.source == 'changelog'
-      shell: bash
-      env:
-        CHANGELOG: ${{ inputs.changelog }}
-        BUMP: ${{ inputs.bump }}
-        WRITE: ${{ inputs.write-changelog }}
-        DATE: ${{ inputs.date }}
-      run: |
         set -euo pipefail
-        args=(--changelog "$CHANGELOG" --bump "$BUMP")
-        [ "$WRITE" = 'true' ] && args+=(--write)
-        [ -n "$DATE" ] && args+=(--date "$DATE")
-        node "$GITHUB_ACTION_PATH/../changelog/changelog.mjs" "${args[@]}"
-
-    - name: Changesets
-      id: changesets
-      if: inputs.source == 'changesets'
-      shell: bash
-      env:
-        PACKAGE: ${{ inputs.package }}
-        MANAGER: ${{ inputs.manager }}
-      run: bash "$GITHUB_ACTION_PATH/../changesets/changesets.sh" "$PACKAGE" "$MANAGER"
-
-    - name: Resolve release
-      id: release
-      shell: bash
-      env:
-        SOURCE: ${{ inputs.source }}
-        VERSION: ${{ steps.changelog.outputs.version || steps.changesets.outputs.version || inputs.version }}
-        PREVIOUS: ${{ steps.changelog.outputs.previous }}
-        BUMP: ${{ steps.changelog.outputs.bump || steps.changesets.outputs.bump || inputs.bump }}
-        NOTES: ${{ steps.changelog.outputs.notes || steps.changesets.outputs.notes }}
-        TAG_PREFIX: ${{ inputs.tag-prefix }}
-        NOTES_FILE: ${{ inputs.notes-file }}
-        WRITE_MANIFEST: ${{ inputs.write-manifest }}
-        MANIFEST_DIR: ${{ inputs.manifest-dir }}
-        VERSION_FILES: ${{ inputs.version-files }}
-        DATE: ${{ inputs.date }}
-      run: |
-        set -euo pipefail
-        args=(--bump "$BUMP" --tag-prefix "$TAG_PREFIX")
-        [ -n "$DATE" ] && args+=(--date "$DATE")
+        args=(--source "$SOURCE" --bump "$BUMP" --tag-prefix "$TAG_PREFIX" --changelog "$CHANGELOG")
+        args+=(--package "$PACKAGE" --manager "$MANAGER" --manifest-dir "$MANIFEST_DIR" --changed-files)
         [ -n "$VERSION" ] && args+=(--version "$VERSION")
-        [ -n "$PREVIOUS" ] && args+=(--previous "$PREVIOUS")
+        [ -n "$DATE" ] && args+=(--date "$DATE")
+        [ "$WRITE_CHANGELOG" = 'true' ] && args+=(--write-changelog)
         [ -n "$NOTES_FILE" ] && args+=(--notes-file "$NOTES_FILE")
-        [ "$WRITE_MANIFEST" = 'true' ] && [ "$SOURCE" != changesets ] &&
-          args+=(--write-manifest --manifest-dir "$MANIFEST_DIR")
-        node "$GITHUB_ACTION_PATH/release.mjs" "${args[@]}"
-
-    - name: Refresh Cargo.lock
-      if: >-
-        inputs.source != 'changesets' && inputs.write-manifest == 'true' &&
-        hashFiles('Cargo.toml', '**/Cargo.toml') != ''
-      shell: bash
-      working-directory: ${{ inputs.manifest-dir }}
-      run: cargo metadata --format-version 1 > /dev/null
-
-    - name: List changed files
-      id: changed
-      shell: bash
-      run: |
-        set -euo pipefail
-        before="$RUNNER_TEMP/prepare-release-before"
-        [ -f "$before" ] || exit 0
-        files=$(git -c core.quotepath=off status --porcelain --untracked-files=all |
-          cut -c4- | sort | comm -13 "$before" - || true)
-        printf '%s\n' "$files"
-        delimiter="ghadelimiter_$(uuidgen 2>/dev/null || date +%s%N)"
-        printf 'files<<%s\n%s\n%s\n' "$delimiter" "$files" "$delimiter" >> "$GITHUB_OUTPUT"
-        # publish-release in the same job picks this up as its default paths.
-        printf 'PREPARE_RELEASE_CHANGED_FILES<<%s\n%s\n%s\n' "$delimiter" "$files" "$delimiter" >> "$GITHUB_ENV"
+        [ -n "$VERSION_FILES" ] && args+=(--version-files "$VERSION_FILES")
+        [ "$WRITE_MANIFEST" = 'true' ] && args+=(--write-manifest)
+        [ "$REQUIRE_DEFAULT" = 'true' ] && args+=(--require-default-branch)
+        node "$GITHUB_ACTION_PATH/../lib/release.mjs" "${args[@]}"

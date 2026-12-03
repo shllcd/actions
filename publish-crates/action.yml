@@ -56,8 +56,7 @@ runs:
               break
             fi
             printf '%s\n' "$out"
-            # Only an index that has not caught up yet is worth waiting for;
-            # a bad token or a broken manifest fails the same way every time.
+
             if ! grep -qiE 'no matching package|failed to select a version|429|50[234]' <<< "$out"; then
               echo "::error::publishing $crate failed, not an index delay"
               exit 1

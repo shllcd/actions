@@ -4,11 +4,6 @@ updates:
     directory: /
     schedule:
       interval: monthly
-    # The shllcd/actions refs in napi-release.yml point back at this repo. They
-    # are maintained by hand: every action change is followed by a re-pin commit,
-    # and CI rejects a pin that is not the last commit that changed the actions.
-    # Dependabot would otherwise open a bump per workflow-only commit, which
-    # never carries new action code.
     ignore:
       - dependency-name: "shllcd/actions/*"
   - package-ecosystem: github-actions

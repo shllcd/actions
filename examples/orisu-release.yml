@@ -36,7 +36,6 @@ jobs:
           npm install --ignore-scripts
           npm run typecheck
 
-  # Prepare, the 8-target build, npm publish and the release commit in one call.
   release:
     needs: verify
     permissions:

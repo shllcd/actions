@@ -28,10 +28,9 @@ inputs:
     default: ${{ github.ref_name }}
   paths:
     description: >-
-      Space-separated paths to stage. Empty stages the changed-files of
-      prepare-release in this job (plus a refreshed Cargo.lock), or everything
-      when prepare-release did not run here
-    default: ''
+      Files or globs to stage, one per line. Defaults to everything. Pass
+      prepare-release's changed-files output to commit only the release writes
+    default: '.'
   token:
     description: Token with contents write. Defaults to the workflow token
     default: ''
@@ -40,11 +39,10 @@ runs:
   using: composite
   steps:
     - name: Refresh Cargo.lock
-      if: inputs.commit == 'true' && hashFiles('Cargo.toml') != ''
+      if: inputs.commit == 'true'
       shell: bash
-      run: cargo metadata --format-version 1 > /dev/null
+      run: node "$GITHUB_ACTION_PATH/../lib/git.mjs" --lock-dir .
 
-    # Before the tag, so the tag lands on the commit that holds the bump.
     - name: Commit and push
       if: inputs.commit == 'true'
       shell: bash
@@ -63,24 +61,18 @@ runs:
         git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 
         if [ -n "$PATHS" ]; then
-          git add -A -- $PATHS
-        elif [ -n "${PREPARE_RELEASE_CHANGED_FILES+set}" ]; then
           while IFS= read -r file; do
             [ -n "$file" ] && git add -A -- "$file"
-          done <<< "$PREPARE_RELEASE_CHANGED_FILES"
-          git ls-files -m -- '*Cargo.lock' | while IFS= read -r lock; do git add -- "$lock"; done
-        else
-          git add -A -- .
+          done <<< "$PATHS"
         fi
-        # The bump may already be committed by a previous run of the workflow.
+
         if git diff --cached --quiet; then
           echo "nothing to commit, $BRANCH is already released"
           exit 0
         fi
 
         git commit -m "release: $TAG"
-        # The branch may have moved while the release was building. Replay the
-        # bump commit on top instead of rebasing: the checkout is often shallow.
+
         bump=$(git rev-parse HEAD)
         for attempt in 1 2 3; do
           if git push origin "HEAD:$BRANCH"; then
@@ -98,33 +90,6 @@ runs:
         echo "::error::could not push to $BRANCH after 3 attempts. Re-run the workflow: published versions are skipped"
         exit 1
 
-    - name: Checksums
-      if: inputs.files != ''
-      shell: bash
-      env:
-        FILES: ${{ inputs.files }}
-      run: |
-        set -euo pipefail
-        files=()
-        while IFS= read -r pattern; do
-          [ -z "$pattern" ] && continue
-          for file in $pattern; do
-            [ -f "$file" ] && files+=("$file")
-          done
-        done <<< "$FILES"
-
-        if [ ${#files[@]} -eq 0 ]; then
-          echo "::error::no release files matched: $FILES"
-          ls -R
-          exit 1
-        fi
-
-        cd "$(dirname "${files[0]}")"
-        names=()
-        for file in "${files[@]}"; do names+=("$(basename "$file")"); done
-        sha256sum -- "${names[@]}" > SHA256SUMS
-        cat SHA256SUMS
-
     - name: Create or update the release
       shell: bash
       env:
@@ -137,22 +102,34 @@ runs:
         FILES: ${{ inputs.files }}
       run: |
         set -euo pipefail
-        if [ -z "$NOTES_FILE" ] && [ -n "$NOTES" ]; then
+        if [ -n "$NOTES" ]; then
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           printf '%s\n' "$NOTES" > "$NOTES_FILE"
         fi
+
         files=()
-        if [ -n "$FILES" ]; then
-          while IFS= read -r pattern; do
-            [ -z "$pattern" ] && continue
-            for file in $pattern; do [ -f "$file" ] && files+=("$file"); done
-          done <<< "$FILES"
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "::error::no release files matched: $FILES"
-            exit 1
-          fi
+        while IFS= read -r pattern; do
+          [ -z "$pattern" ] && continue
+          for file in $pattern; do
+            [ -f "$file" ] && files+=("$file")
+          done
+        done <<< "$FILES"
+
+        if [ -n "$FILES" ] && [ ${#files[@]} -eq 0 ]; then
+          echo "::error::no release files matched: $FILES"
+          ls -R
+          exit 1
+        fi
+
+        if [ ${#files[@]} -gt 0 ]; then
           sums="$(dirname "${files[0]}")/SHA256SUMS"
-          case " ${files[*]} " in *" $sums "*) ;; *) files+=("$sums") ;; esac
+          : > "$sums"
+          for file in "${files[@]}"; do
+            sha=$( { sha256sum -- "$file" || shasum -a 256 -- "$file"; } | cut -d' ' -f1 )
+            printf '%s  %s\n' "$sha" "$(basename "$file")" >> "$sums"
+          done
+          cat "$sums"
+          files+=("$sums")
         fi
 
         flags=()
@@ -168,11 +145,9 @@ runs:
           exit 0
         fi
 
-        # A published tag is immutable for consumers: fail instead of moving it.
-        # Ask the remote: a shallow checkout has no tags locally.
         head=$(git rev-parse HEAD)
         remote=$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/$TAG^{}")
-        # An annotated tag lists the tag object and the peeled commit; prefer the latter.
+
         current=$(printf '%s\n' "$remote" | sort -k2 | awk 'NF { sha = $1 } END { print sha }')
         if [ -n "$current" ]; then
           if [ "$current" != "$head" ]; then
@@ -181,7 +156,6 @@ runs:
           fi
           echo "tag $TAG already points at HEAD"
         else
-          # Tag here, so the release cannot land on another commit.
           git tag -f "$TAG"
           git push origin "refs/tags/$TAG"
         fi

@@ -41,7 +41,7 @@ runs:
         DATE: ${{ inputs.date }}
       run: |
         set -euo pipefail
-        args=(--changelog "$CHANGELOG" --bump "$BUMP")
-        [ "$WRITE" = 'true' ] && args+=(--write)
+        args=(--source changelog --changelog "$CHANGELOG" --bump "$BUMP")
+        [ "$WRITE" = 'true' ] && args+=(--write-changelog)
         [ -n "$DATE" ] && args+=(--date "$DATE")
-        node "$GITHUB_ACTION_PATH/changelog.mjs" "${args[@]}"
+        node "$GITHUB_ACTION_PATH/../lib/release.mjs" "${args[@]}"

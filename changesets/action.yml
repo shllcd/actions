@@ -25,4 +25,6 @@ runs:
       env:
         PACKAGE: ${{ inputs.package }}
         MANAGER: ${{ inputs.manager }}
-      run: bash "$GITHUB_ACTION_PATH/changesets.sh" "$PACKAGE" "$MANAGER"
+      run: |
+        set -euo pipefail
+        node "$GITHUB_ACTION_PATH/../lib/release.mjs" --source changesets --package "$PACKAGE" --manager "$MANAGER"

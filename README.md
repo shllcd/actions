@@ -10,6 +10,7 @@
 | `napi-packages` | Turn N-API binding artifacts into per-platform npm packages |
 | `publish-crates` | Publish Rust crates to crates.io |
 | `publish-npm` | Publish packages to npm |
+| `publish-pypi` | Publish Python distributions to PyPI with trusted publishing |
 | `publish-release` | Commit the bump and create a GitHub release |
 
 ```yaml

@@ -1,0 +1,56 @@
+name: Publish PyPI
+description: Publish Python distributions to PyPI with trusted publishing.
+
+inputs:
+  packages-dir:
+    description: Directory containing wheels and sdists
+    default: dist
+  repository-url:
+    description: Package index upload URL (TestPyPI is https://test.pypi.org/legacy/)
+    default: https://upload.pypi.org/legacy/
+  skip-existing:
+    description: Skip distributions that already exist on the index
+    default: 'true'
+  attestations:
+    description: Generate PEP 740 attestations (needs trusted publishing on PyPI or TestPyPI)
+    default: 'true'
+  dry-run:
+    description: Check the distributions without uploading
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Check distributions
+      shell: bash
+      env:
+        DIR: ${{ inputs.packages-dir }}
+        REPOSITORY_URL: ${{ inputs.repository-url }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        files=("$DIR"/*.whl "$DIR"/*.tar.gz "$DIR"/*.zip)
+        if [ ${#files[@]} -eq 0 ]; then
+          echo "::error::no Python distributions found in $DIR"
+          exit 1
+        fi
+        for file in "${files[@]}"; do
+          if [ ! -s "$file" ]; then
+            echo "::error::empty distribution: $file"
+            exit 1
+          fi
+          echo "$file"
+        done
+        if [ "$DRY_RUN" = 'true' ]; then
+          echo "dry run: would upload ${#files[@]} distribution(s) to $REPOSITORY_URL"
+        fi
+
+    - name: Upload to PyPI
+      if: inputs.dry-run != 'true'
+      uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+      with:
+        packages-dir: ${{ inputs.packages-dir }}
+        repository-url: ${{ inputs.repository-url }}
+        skip-existing: ${{ inputs.skip-existing }}
+        attestations: ${{ inputs.attestations }}
